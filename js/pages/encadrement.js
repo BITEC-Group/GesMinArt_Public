@@ -1,0 +1,29 @@
+// Encadrement SAEMAPE : programme d'assistance et de formation, performance et besoins d'accompagnement des coopératives.
+import { api, qs } from '../api.js';
+import { esc, $, pill, fmt, usd, dt, modal, bars } from '../ui.js';
+import { ctx, can } from '../app.js';
+import { kpi, pct, tableau, clicLigne, entete, onglets, formulaire, agir, nomProv, lib, blocPieces, lien } from '../kit.js';
+
+const TYPES = ['formation', 'sensibilisation', 'assistance_technique', 'securite', 'environnement', 'structuration_cooperative', 'visite_appui'];
+const NIV = n => `<span class="pill ${n === 'structuree' ? 'ok' : n === 'en_progression' ? 'warn' : 'bad'}">${n === 'structuree' ? 'Structurée' : n === 'en_progression' ? 'En progression' : 'À accompagner'}</span>`;
+export async function render(v, arg) {
+  const i = await api('/encadrement/indicateurs');
+  v.innerHTML = entete('Encadrement des coopératives', 'Programme d\'assistance du SAEMAPE et fiches de performance. Le score oriente l\'accompagnement ; il ne vaut ni agrément ni sanction.')
+    + `<div class="grid g4">${kpi('Activités réalisées', i.realisees, `${i.en_retard} en retard`, 'v2', lien('encadrement/act'))}${kpi('Taux de réalisation', pct(i.taux_realisation_pct), `${i.activites} planifiées`, 'b', lien('encadrement/act'))}${kpi('Participants', i.participants, `dont ${fmt(i.femmes)} femmes`, 'j', lien('encadrement/act'))}${kpi('Coopératives accompagnées', pct(i.couverture_pct), `${i.cooperatives_accompagnees} / ${i.cooperatives}`, 'b', lien('encadrement/coop'))}</div>
+    <div class="grid g-main mt"><div class="card" id="z" data-cible></div><div class="card"${lien('encadrement/act')}><h2>Activités réalisées par type</h2>${bars(i.par_type.map(x => ({ k: x.k.replace(/_/g, ' ').slice(0, 22), v: Number(x.n) })), { horizontal: true })}</div></div>`;
+  onglets($('#z'), [['coop', 'Coopératives', coops], ['act', 'Programme d\'activités', activites]], arg);
+}
+async function coops(z) {
+  const r = await api('/encadrement/cooperatives');
+  z.innerHTML = `<div class="t">${tableau([['Score', c => `<b>${c.score}</b>`, 'num'], ['Coopérative', c => esc(c.nom)], ['Province', c => esc(nomProv(c.province))], ['Membres', c => `${c.membres_verifies} / ${c.membres}`, 'num'], ['NC ouvertes', c => c.nc_ouvertes, 'num'], ['Encadrements (12 m)', c => c.formations_12m, 'num'], ['Niveau', c => NIV(c.niveau)]], r, { clic: true })}</div>`;
+  clicLigne($('.t', z), id => { const c = r.find(x => x.id == id); modal(esc(c.nom), `<div class="flex wrap">${NIV(c.niveau)} <span class="pill info">${c.score}/100</span> <span class="pill">agrément : ${lib(c.agrement_statut)}</span></div><h3 class="mt">Composantes du score</h3>${tableau([['Composante', x => esc(x.libelle)], ['Points', x => `${x.points} / ${x.poids}`, 'num']], c.composantes)}<dl class="kv mt"><dt>Membres</dt><dd>${c.membres} dont ${c.femmes} femmes</dd><dt>Sites</dt><dd>${c.sites}</dd><dt>Inspections 12 mois</dt><dd>${c.inspections_12m} dont ${c.conformes_12m} conformes</dd><dt>Incidents 12 mois</dt><dd>${c.incidents_12m}</dd><dt>Production déclarée</dt><dd>${c.production_12m.map(p => `${esc(p.substance)} : ${fmt(p.poids, 2)} ${esc(p.unite)}`).join(' · ') || '—'}</dd>${c.recettes ? `<dt>Recettes (membres)</dt><dd>${usd(c.recettes.regle)} réglés sur ${usd(c.recettes.emis)}</dd>` : ''}</dl>`, { width: '640px' }); });
+}
+async function activites(z, recharger) {
+  const r = await api('/encadrement?limit=200');
+  z.innerHTML = `${can('encadrement', 2) ? '<button class="btn pri nv">✚ Planifier une activité</button>' : ''}<div class="mt t">${tableau([['Prévue', a => dt(a.prevue_le)], ['Activité', a => `<b>${esc(a.theme)}</b><br><span class="small muted">${lib(a.type)} · ${esc(a.reference)}</span>`], ['Coopérative', a => esc(a.cooperative || '—')], ['Participants', a => a.statut === 'realisee' ? `${a.participants} (${a.femmes} F)` : '—', 'num'], ['Statut', a => `<span class="pill ${a.statut === 'realisee' ? 'ok' : a.statut === 'annulee' ? 'mute' : a.prevue_le < new Date().toISOString().slice(0, 10) ? 'bad' : 'info'}">${lib(a.statut)}</span>`], ['', a => a.statut === 'planifiee' && can('encadrement', 2) ? `<button class="btn sm" data-r="${a.id}">Réaliser</button> <button class="btn sm" data-a="${a.id}">Annuler</button>` : `<button class="btn sm" data-p="${a.id}">Preuves</button>`]], r)}</div>`;
+  $('.t', z).onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.r) formulaire('Compte rendu de l\'activité', [{ k: 'realisee_le', l: 'Réalisée le', t: 'date', v: new Date().toISOString().slice(0, 10) }, { k: 'participants', l: 'Participants', t: 'number', v: 0 }, { k: 'femmes', l: 'dont femmes', t: 'number', v: 0 }, { k: 'resultats', l: 'Résultats', t: 'textarea' }, { k: 'recommandations', l: 'Recommandations', t: 'textarea' }], async x => { await api(`/encadrement/${b.dataset.r}/realiser`, x); recharger(); });
+    if (b.dataset.a) formulaire('Annuler l\'activité', [{ k: 'motif', l: 'Motif', t: 'textarea' }], async x => { await api(`/encadrement/${b.dataset.a}/annuler`, x); recharger(); });
+    if (b.dataset.p) { const m = modal('Preuves de l\'activité', '<div class="pj"></div>'); agir(() => blocPieces($('.pj', m.el), 'encadrement', b.dataset.p, can('encadrement', 2))); } };
+  const nv = $('.nv', z); if (nv) nv.onclick = () => { const co = ctx.meta.cooperatives.filter(c => !ctx.user.province || c.province === ctx.user.province); formulaire('Planifier une activité', [{ k: 'type', l: 'Type', t: 'select', options: TYPES }, { k: 'theme', l: 'Thème' }, { k: 'cooperative_id', l: 'Coopérative', t: 'select', options: co.map(c => [c.id, `${c.nom} (${nomProv(c.province)})`]) }, { k: 'prevue_le', l: 'Date prévue', t: 'date' }, { k: 'animateur', l: 'Animateur', v: ctx.user.nom }], async x => { await api('/encadrement', { ...x, cooperative_id: +x.cooperative_id }); recharger(); }); };
+}

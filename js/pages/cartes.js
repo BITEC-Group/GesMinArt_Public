@@ -5,12 +5,12 @@ import { ctx, can as perm } from '../app.js';
 import * as card from '../card.js';
 import { hw } from '../hw.js';
 
-export async function render(v) {
+export async function render(v, arg) {
   const canProd = perm('cartes', 2);
   v.innerHTML = `<div class="pagehead"><div><h1>Cartes biométriques — design, production, vérification</h1><p>Format CR80 aux couleurs nationales : bleu ciel, jaune, rouge, étoile et carte du pays. Le gabarit biométrique n'est jamais imprimé.</p></div></div>
-  <div class="tabs" id="tabs"><button data-t="design" class="on">Concepteur</button><button data-t="queue">File d'impression</button><button data-t="lots">Lots</button><button data-t="verif">Vérifier une carte</button></div><div id="pane"></div>`;
+  <div class="tabs" id="tabs"><button data-t="design" class="on">Concepteur</button><button data-t="queue">File d'impression</button><button data-t="lots">Lots</button><button data-t="verif">Vérifier une carte</button></div><div id="pane" data-cible></div>`;
   const tabs = { design, queue, lots, verif }; const show = t => { $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); tabs[t]($('#pane')); };
-  $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); }; show('design');
+  $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); }; show(Object.hasOwn(tabs, arg || '') ? arg : 'design');
 
   async function design(p) {
     const list = (await api('/cartes' + qs({ limit: 60 }))); const o = { compact: false, noMap: false, showCoop: true, accent: '', cat: '' };

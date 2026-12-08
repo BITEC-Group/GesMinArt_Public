@@ -2,14 +2,16 @@
 import { api } from '../api.js';
 import { esc, $, $$, pill, dtt, toast, fmt, modal } from '../ui.js';
 import { ctx, can } from '../app.js';
+import { lien } from '../kit.js';
 
 const NIV = ['—', 'Lecture', 'Écriture', 'Validation', 'Admin'];
-const RES_NOM = { agregats: 'Statistiques agrégées', stats: 'Tableaux de bord', carte: 'Carte SIG', personnes: 'Acteurs', cartes: 'Cartes', sites: 'Sites', titres: 'Titres & ZEA', verification: 'Vérif. sites/titres', identite: 'Vérif. d\'identité', collecte: 'Collecte / lots', taxes: 'Notes de perception', paiements: 'Paiements', repartition: 'Clés de partage', couts: 'Coûts par acte', controle: 'Inspections', alertes: 'Alertes', plaintes: 'Plaintes', rapports: 'Rapports', integration: 'Intégrations', utilisateurs: 'Utilisateurs', audit: 'Journal d\'audit', admin: 'Administration', modele: 'Modèle économique', usage: 'Usage grand public', agrements: 'Certificats d\'agrément', cami: 'Vérification CAMI', conformite: 'Conformité réglementaire', sanctions: 'Sanctions' };
+const RES_NOM = { agregats: 'Statistiques agrégées', stats: 'Tableaux de bord', carte: 'Carte SIG', personnes: 'Acteurs', cartes: 'Cartes', sites: 'Sites', titres: 'Titres & ZEA', verification: 'Vérif. sites/titres', identite: 'Vérif. d\'identité', collecte: 'Collecte / lots', taxes: 'Notes de perception', paiements: 'Paiements', repartition: 'Clés de partage', couts: 'Coûts par acte', controle: 'Inspections', alertes: 'Alertes', plaintes: 'Plaintes', rapports: 'Rapports', ceec: 'CEEC / E-TRACE', integration: 'Intégrations', utilisateurs: 'Utilisateurs', audit: 'Journal d\'audit', admin: 'Administration', modele: 'Modèle économique', usage: 'Usage grand public', agrements: 'Certificats d\'agrément', cami: 'Vérification CAMI', conformite: 'Conformité réglementaire', sanctions: 'Sanctions' };
 
-export async function render(v) {
-  const tabs = [can('utilisateurs') && ['users', 'Utilisateurs'], (can('utilisateurs') || can('admin')) && ['profils', 'Profils & accès'], can('integration', 3) && ['integ', 'Intégrations nationales'], can('admin') && ['relais', 'Relais & synchronisation'], can('audit') && ['audit', 'Journal d\'audit']].filter(Boolean);
-  v.innerHTML = `<div class="pagehead"><div><h1>Utilisateurs, profils & intégrations</h1><p>Accès <b>gradués</b> : chaque profil reçoit un niveau (lecture, écriture, validation, administration) par ressource, dans un périmètre national ou provincial.</p></div></div><div class="tabs" id="tabs">${tabs.map((t, i) => `<button data-t="${t[0]}" class="${i ? '' : 'on'}">${t[1]}</button>`).join('')}</div><div id="pane"></div>`;
-  const T = { users, profils, integ, relais, audit }; const show = t => { $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); T[t]($('#pane')); }; $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); }; show(tabs[0][0]);
+export async function render(v, arg) {
+  const [onglet, role] = (arg || '').split('/');
+  const tabs = [can('utilisateurs') && ['users', 'Utilisateurs'], (can('utilisateurs') || can('admin')) && ['profils', 'Profils & accès'], can('integration', 3) && ['integ', 'Intégrations nationales'], can('admin', 3) && ['env', 'Environnement'], can('admin') && ['relais', 'Relais & synchronisation'], can('audit') && ['audit', 'Journal d\'audit']].filter(Boolean);
+  v.innerHTML = `<div class="pagehead"><div><h1>Utilisateurs, profils & intégrations</h1><p>Accès <b>gradués</b> : chaque profil reçoit un niveau (lecture, écriture, validation, administration) par ressource, dans un périmètre national ou provincial.</p></div></div><div class="tabs" id="tabs">${tabs.map((t, i) => `<button data-t="${t[0]}" class="${i ? '' : 'on'}">${t[1]}</button>`).join('')}</div><div id="pane" data-cible></div>`;
+  const T = { users, profils, integ, env, relais, audit }; const show = (t, a) => { $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); T[t]($('#pane'), a); }; $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); }; show(tabs.some(t => t[0] === onglet) ? onglet : tabs[0][0], role);
 
   async function users(p) {
     const [rows, { gerables }] = await Promise.all([api('/utilisateurs'), api('/utilisateurs/roles')]); const canW = can('utilisateurs', 2);
@@ -21,10 +23,35 @@ export async function render(v) {
     if ($('#nu', p)) $('#nu', p).onclick = () => form(null);
     p.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.e) form(rows.find(x => x.id == b.dataset.e)); else if (b.dataset.p) { if (!confirm('Réinitialiser le PIN de cet utilisateur ?')) return; try { const r = await api(`/utilisateurs/${b.dataset.p}/pin`, {}); modal('PIN réinitialisé', `<p>Nouveau PIN : <b class="mono" style="font-size:22px">${esc(r.pin)}</b></p><div class="alert warn small">Affiché une seule fois — à communiquer de façon sécurisée.</div>`); } catch (x) { toast(x.message, 'bad'); } } };
   }
-  async function profils(p) {
+  async function env(p) {
+    const [e, prep] = await Promise.all([api('/environnement'), api('/environnement/preparation')]); const sup = ctx.user.role === 'super_admin';
+    const NOMS = { demo: 'Démonstration', test: 'Test / recette', production: 'Production' };
+    p.innerHTML = '<div class="card"><h2>Environnement du serveur <span class="envpill" style="background:' + esc(e.couleur) + '">' + esc(e.libelle) + '</span></h2>' +
+      '<table class="tbl small"><thead><tr><th></th><th>Démonstration</th><th>Test / recette</th><th>Production</th></tr></thead><tbody>' +
+      '<tr><td>Connecteurs (CEEC, CAMI, registres)</td><td>Simulation forcée</td><td>Bac à sable, sinon simulation</td><td>Appels réels ; simulation refusée</td></tr>' +
+      '<tr><td>Certificats</td><td>Fictifs, non officiels</td><td>Fictifs, non officiels</td><td>Numéro du CEEC habilité uniquement</td></tr>' +
+      '<tr><td>Comptes de démonstration</td><td>Proposés</td><td>Proposés</td><td>Interdits</td></tr>' +
+      '<tr><td>Bandeau sur toutes les interfaces</td><td>Violet</td><td>Orange</td><td>Aucun (pastille verte)</td></tr></tbody></table>' +
+      '<p class="small muted mt">Démarrage : <b>' + esc(NOMS[e.demarrage]) + '</b> (variable <span class="mono">IDM_ENV</span>). ' + (e.verrouille ? '<b>Production verrouillée</b> : un retour arrière exige un redéploiement, jamais un clic, afin de ne jamais mélanger données réelles et fictives.' : 'Démonstration ⇄ test : libre. Vers la production : liste de contrôle entièrement verte, motif, confirmation saisie ; irréversible à chaud.') + '</p></div>' +
+      '<div class="card mt"><h2>Liste de contrôle de mise en production ' + (prep.pret ? '<span class="pill ok">prête</span>' : '<span class="pill warn">incomplète</span>') + '</h2>' +
+      prep.controles.map(c => '<div class="envchk"><span class="pill ' + (c.ok ? 'ok' : 'bad') + '">' + (c.ok ? 'OK' : 'À faire') + '</span><div><b>' + esc(c.libelle) + '</b><br><span class="muted">' + esc(c.detail || '') + '</span></div></div>').join('') + '</div>' +
+      (sup && !e.verrouille ? '<div class="card mt"><h2>Changer d\'environnement</h2><div class="row"><div><label>Cible</label><select id="ct">' + ['demo', 'test', 'production'].filter(x => x !== e.env).map(x => '<option value="' + x + '">' + NOMS[x] + '</option>').join('') + '</select></div><div><label>Motif (journalisé)</label><input id="mv" placeholder="Ex. ouverture de la recette utilisateurs"></div></div><div class="f mt" id="cfw" style="display:none"><label>Saisir « PASSER EN PRODUCTION »</label><input id="cf"></div><button class="btn pri mt" id="bs">Basculer</button></div>' : (!sup ? '<div class="alert small mt">Seul le super administrateur peut changer d\'environnement.</div>' : ''));
+    const ct = $('#ct', p); if (ct) { ct.onchange = () => { $('#cfw', p).style.display = ct.value === 'production' ? '' : 'none'; };
+      $('#bs', p).onclick = async () => { try { if (!confirm('Basculer le serveur vers « ' + NOMS[ct.value] + ' » pour tous les utilisateurs ?')) return; await api('/environnement/basculer', { cible: ct.value, motif: $('#mv', p).value, confirmation: $('#cf', p).value }); toast('Environnement modifié', 'ok'); setTimeout(() => location.reload(), 900); } catch (x) { toast(x.message + (x.data?.controles ? ' — ' + x.data.controles.join(' ; ') : ''), 'bad'); } }; }
+  }
+  async function profils(p, role) {
     const rows = await api('/profils'); const res = Object.keys(RES_NOM);
+    const choisi = rows.find(r => r.role === role); if (choisi) return profil(p, choisi);
     p.innerHTML = `<div class="card"><h2>Matrice des profils <small>niveaux : 1 lecture · 2 écriture · 3 validation · 4 administration</small></h2><div class="scroll" style="max-height:640px"><table class="tbl" style="font-size:12px"><thead><tr><th>Ressource</th>${rows.map(r => `<th title="${esc(r.desc)}">${esc(r.nom.split(' — ')[0].replace('Division provinciale des Mines', 'Division prov.').replace('Inspection générale des Mines (IGM)', 'IGM').replace('Observateur (société civile / ITIE)', 'Observateur'))}<br><span class="pill ${r.portee === 'national' ? 'info' : r.portee === 'flex' ? 'warn' : 'mute'}" style="font-size:9px">${r.portee}</span></th>`).join('')}</tr></thead><tbody>${res.map(k => `<tr><td><b>${esc(RES_NOM[k])}</b></td>${rows.map(r => { const n = r.perms[k]; return `<td style="text-align:center;background:${['', 'rgba(0,127,255,.08)', 'rgba(0,127,255,.18)', 'rgba(247,214,24,.35)', 'rgba(206,16,33,.22)'][n]}">${n ? NIV[n].slice(0, 3) : '·'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div><p class="small muted mt">Portée : <b>national</b> = tout le pays · <b>province</b> = limité à la province du compte · <b>flex</b> = national si le compte n'a pas de province, sinon limité à sa province.</p></div>
-    <div class="grid g3 mt">${rows.map(r => `<div class="card"><h3>${esc(r.nom)}</h3><p class="small muted">${esc(r.desc)}</p></div>`).join('')}</div>`;
+    <div class="grid g3 mt">${rows.map(r => `<div class="card"${lien('admin/profils/' + r.role)}><h3>${esc(r.nom)}</h3><p class="small muted">${esc(r.desc)}</p></div>`).join('')}</div>`;
+  }
+  // Fiche d'un profil : périmètre, niveaux par ressource et comptes qui le portent.
+  async function profil(p, r) {
+    const comptes = can('utilisateurs') ? (await api('/utilisateurs')).filter(u => u.role === r.role) : null;
+    const acces = Object.entries(r.perms).filter(([, n]) => n);
+    p.innerHTML = `<p class="small"><a href="#/admin/profils">‹ Tous les profils</a></p><div class="card"><h2>${esc(r.nom)} <span class="pill ${r.portee === 'national' ? 'info' : r.portee === 'flex' ? 'warn' : 'mute'}">${esc(r.portee)}</span></h2><p class="muted">${esc(r.desc)}</p></div>
+    <div class="grid g2 mt"><div class="card"><h2>Accès par ressource <small>${acces.length}</small></h2><table class="tbl"><tbody>${acces.map(([k, n]) => `<tr><td>${esc(RES_NOM[k] || k)}</td><td>${NIV[n]}</td></tr>`).join('')}</tbody></table></div>
+    ${comptes ? `<div class="card"><h2>Comptes de ce profil <small>${comptes.length}</small></h2><table class="tbl"><tbody>${comptes.map(u => `<tr><td class="mono">${esc(u.login)}</td><td>${esc(u.nom)}</td><td>${esc(u.province || 'National')}</td></tr>`).join('') || '<tr><td class="muted">Aucun compte visible.</td></tr>'}</tbody></table></div>` : ''}</div>`;
   }
   async function integ(p) {
     const [rows, clients, journal] = await Promise.all([api('/integrations'), api('/integrations/clients'), api('/integrations/journal')]);

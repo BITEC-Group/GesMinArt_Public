@@ -10,12 +10,15 @@
 <link rel="stylesheet" href="/GesMinArt_Public/css/app.css">
 </head>
 <body>
+<div id="envbar" role="status"></div>
 <div id="login">
   <form class="login-box" id="loginForm" autocomplete="off">
     <div class="ruban" style="margin:-28px -28px 20px;border-radius:18px 18px 0 0"></div>
+    <div id="loginEnv" style="margin:-8px 0 12px"></div>
     <div class="brand"><div id="loginLogo"></div><div><h1>GesMinArt</h1><div class="sub">République Démocratique du Congo<br>Identification · SIG · Recettes — mines artisanales</div></div></div>
     <div class="f"><label for="lg">Identifiant</label><input id="lg" value="admin" required></div>
     <div class="f"><label for="pn">Code PIN</label><input id="pn" type="password" value="1234" required inputmode="numeric"></div>
+    <div class="f" id="otpf" style="display:none"><label for="otp">Code à usage unique (second facteur)</label><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
     <button class="btn pri" style="width:100%;justify-content:center;padding:11px">Se connecter</button>
     <div id="lerr" class="alert bad" style="display:none;margin:12px 0 0"></div>
     <p class="muted small" style="margin:14px 0 4px">Comptes de démonstration (PIN <b>1234</b>) :</p>
@@ -25,7 +28,7 @@
 </div>
 <div id="shell">
   <aside class="nav" id="nav"></aside>
-  <main><div class="top"><span class="crumb" id="crumb"></span><span class="sp"></span><span class="status" id="livestatus" title="Flux temps réel des institutions"></span><span class="status" id="netstatus"></span><button class="btn sm" id="themeBtn" title="Thème clair / sombre">◐</button><a class="btn sm" href="/GesMinArt_Public/m/" target="_blank" title="Ouvrir l'application mobile / POS">Mobile / POS</a></div>
+  <main><div class="top"><span class="crumb" id="crumb"></span><span class="sp"></span><span id="envpill" title="Environnement du serveur"></span><span class="status" id="livestatus" title="Flux temps réel des institutions"></span><span class="status" id="netstatus"></span><button class="btn sm" id="cloche" title="Notifications">Notifications</button><button class="btn sm" id="themeBtn" title="Thème clair / sombre">◐</button><a class="btn sm" href="/GesMinArt_Public/m/" target="_blank" title="Ouvrir l'application mobile / POS">Mobile / POS</a><button type="button" class="btn sm" id="btnChanger" title="Se connecter avec un autre compte">⇄ Changer d'utilisateur</button><button type="button" class="btn sm" id="btnSortir" title="Fermer la session">Se déconnecter</button></div>
   <div class="ruban"></div><div id="view"></div></main>
 </div>
 <div id="toast"></div>

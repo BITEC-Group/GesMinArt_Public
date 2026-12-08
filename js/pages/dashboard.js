@@ -3,15 +3,21 @@
 import { api } from '../api.js';
 import { esc, fmt, usd, bars, stacked, donut, line, monthLabel, $, dtt, pill, toast } from '../ui.js';
 import { baseMap, provinces, ramp } from '../map.js';
-import { ctx, go, can } from '../app.js';
+import { ctx, go, can, peutOuvrir } from '../app.js';
 
 let memo = null;   // province sélectionnée : conservée quand le tableau se rafraîchit en temps réel
+// Chaque composant mène à la page qui détaille la donnée (si le profil y a accès) : data-go + role="link" + clavier (Entrée / Espace).
+const DEST = { personnes: ['registre', 'personnes'], cartes: ['cartes', 'cartes'], sites: ['sites', 'sites'], taxes: ['taxes', 'taxes'], paiements: ['taxes', 'paiements'], alertes: ['alertes', 'alertes'], controle: ['controle', 'controle'], plaintes: ['plaintes', 'plaintes'], verification: ['sites', 'verification'], collecte: ['collecte', 'collecte'], titres: ['carte', 'carte'] };
+const dest = (res, arg = '') => { const d = DEST[res]; return d && can(d[1]) && peutOuvrir(d[0]) ? d[0] + (arg ? '/' + arg : '') : null; };
+const A = d => (d ? ' data-go="' + d + '" role="link" tabindex="0" title="Ouvrir le détail"' : '');
+const partage = () => (can('repartition') ? 'repartition' : null);
+const TUILE = { 'Acteurs enregistrés': () => dest('personnes'), 'Cartes biométriques': () => dest('cartes', 'queue'), 'Sites actifs': () => dest('sites') || dest('titres'), 'Recettes réglées': () => dest('taxes') || partage(), 'Alertes ouvertes': () => dest('alertes'), 'Vérifications à valider': () => dest('verification', 'verifs/soumise'), 'Inspections': () => dest('controle') };
 const SEUIL = { G01: 'Emprise', I01: 'Identité', T01: 'Titre', F01: 'Recettes', L01: 'Lot', S01: 'Sécurité' };
 
 export async function render(v) {
   const s = await api('/stats'); const k = s.kpi; const rec = await api('/temps-reel/recents').catch(() => ({ evenements: [], connectes: 0 }));
   const taux = k.recettes_attendues ? Math.round(100 * (k.recettes_reglees || 0) / k.recettes_attendues) : null;
-  const card = (cls, l, val, sub) => `<div class="card kpi ${cls}"><div class="l">${l}</div><div class="v">${val}</div><div class="s">${sub || ''}</div></div>`;
+  const card = (cls, l, val, sub) => `<div class="card kpi ${cls}"${A(TUILE[l]())}><div class="l">${l}</div><div class="v">${val}</div><div class="s">${sub || ''}</div></div>`;
   const tiles = [];
   if (k.personnes != null) tiles.push(card('b', 'Acteurs enregistrés', fmt(k.personnes), k.verifiees != null ? `${fmt(k.verifiees)} identités vérifiées · ${fmt(k.femmes)} femmes (${Math.round(100 * k.femmes / Math.max(1, k.personnes))} %)` : 'Statistique agrégée'));
   if (k.cartes != null) tiles.push(card('j', 'Cartes biométriques', fmt(k.cartes), k.cartes_a_imprimer != null ? `${fmt(k.cartes_a_imprimer)} en attente d'impression` : 'Statistique agrégée'));
@@ -30,15 +36,15 @@ export async function render(v) {
     <div id="pdet" class="mt" aria-live="polite"></div></div>
   <div class="card"><h2>Activité en temps réel <small id="liveN"></small></h2><div id="feed" class="scroll small" style="max-height:640px"></div></div></div>
   <div class="grid g3 mt">
-    ${s.parMois ? `<div class="card"><h2>Recettes par mois</h2>${stacked(s.parMois.map(m => ({ k: monthLabel(m.m), a: m.attendu, b: m.regle })), { h: 210 })}</div>` : ''}
-    ${s.enrol ? `<div class="card"><h2>Enrôlements par mois</h2>${line(s.enrol.map(e => ({ k: monthLabel(e.m), v: e.n })), { h: 210 })}</div>` : ''}
-    ${s.parCategorie ? `<div class="card"><h2>Catégories d'acteurs</h2>${donut(s.parCategorie.map(c => ({ k: { A: 'A — Exportateur/comptoir', B: 'B — Négociant', C: 'C — Exploitant' }[c.categorie], v: c.n, c: { A: '#CE1021', B: '#F7D618', C: '#007FFF' }[c.categorie] })))}<h2 style="margin-top:14px">Substances</h2>${bars(s.parSubstance.slice(0, 6).map(x => ({ k: x.k, v: x.n })), { horizontal: true, w: 420 })}</div>` : ''}
+    ${s.parMois ? `<div class="card"${A(dest('taxes'))}><h2>Recettes par mois</h2>${stacked(s.parMois.map(m => ({ k: monthLabel(m.m), a: m.attendu, b: m.regle })), { h: 210 })}</div>` : ''}
+    ${s.enrol ? `<div class="card"${A(dest('personnes'))}><h2>Enrôlements par mois</h2>${line(s.enrol.map(e => ({ k: monthLabel(e.m), v: e.n })), { h: 210 })}</div>` : ''}
+    ${s.parCategorie ? `<div class="card"${A(dest('personnes'))}><h2>Catégories d'acteurs</h2>${donut(s.parCategorie.map(c => ({ k: { A: 'A — Exportateur/comptoir', B: 'B — Négociant', C: 'C — Exploitant' }[c.categorie], v: c.n, c: { A: '#CE1021', B: '#F7D618', C: '#007FFF' }[c.categorie] })))}<h2 style="margin-top:14px">Substances</h2>${bars(s.parSubstance.slice(0, 6).map(x => ({ k: x.k, v: x.n })), { horizontal: true, w: 420 })}</div>` : ''}
   </div>
-  ${s.alertesParCode ? `<div class="card mt"><h2>Alertes par règle <small>Manuel §27 — détection ≠ sanction</small></h2><div class="flex wrap">${s.alertesParCode.map(a => `<a href="#/alertes" class="card" style="padding:10px 16px;min-width:120px"><div class="muted small">${a.code} ${SEUIL[a.code]}</div><div style="font-size:24px;font-weight:700">${a.n}</div></a>`).join('')}</div></div>` : ''}`;
+  ${s.alertesParCode ? `<div class="card mt"><h2>Alertes par règle <small>Manuel §27 — détection ≠ sanction</small></h2><div class="flex wrap">${s.alertesParCode.map(a => `<div class="card"${A(dest('alertes', a.code))} style="padding:10px 16px;min-width:120px"><div class="muted small">${a.code} ${SEUIL[a.code] || ''}</div><div style="font-size:24px;font-weight:700">${a.n}</div></div>`).join('')}</div></div>` : ''}`;
   if ($('#goEn')) $('#goEn').onclick = () => go('enrolement'); if ($('#goRp')) $('#goRp').onclick = () => go('rapports');
 
   // ---- fil d'activité ----
-  const feed = [...rec.evenements]; const drawFeed = () => { $('#feed').innerHTML = feed.map(e => `<div style="padding:7px 0;border-bottom:1px solid var(--bord)"><b>${esc(e.libelle)}</b><br><span class="muted">${esc(e.par)} · ${e.province ? esc(e.province) : 'national'} · ${dtt(e.ts)}</span></div>`).join('') || '<p class="muted">Aucune activité récente. Les enrôlements, paiements, inspections et synchronisations des terminaux apparaissent ici dès leur réception.</p>'; $('#liveN').textContent = rec.connectes + ' poste(s) connecté(s)'; };
+  const feed = [...rec.evenements]; const drawFeed = () => { $('#feed').innerHTML = feed.map(e => `<div${A(dest(e.resource))} style="padding:7px 0;border-bottom:1px solid var(--bord)"><b>${esc(e.libelle)}</b><br><span class="muted">${esc(e.par)} · ${e.province ? esc(e.province) : 'national'} · ${dtt(e.ts)}</span></div>`).join('') || '<p class="muted">Aucune activité récente. Les enrôlements, paiements, inspections et synchronisations des terminaux apparaissent ici dès leur réception.</p>'; $('#liveN').textContent = rec.connectes + ' poste(s) connecté(s)'; };
   drawFeed(); const h = e => { feed.unshift(e.detail); if (feed.length > 30) feed.pop(); if ($('#feed')) drawFeed(); else window.removeEventListener('idm-live', h); }; window.addEventListener('idm-live', h);
 
   // ---- carte interactive ----
@@ -68,19 +74,19 @@ export async function render(v) {
     try { const d = await api('/stats/province/' + code); if (j !== jeton) return; detail(d); $('#pdet').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { if (j !== jeton) return; $('#pdet').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; }
   }
   function detail(d) {
-    const k = d.kpi, pv = d.province; const t = (cls, l, val, sub) => `<div class="card kpi ${cls}" style="padding:12px"><div class="l">${l}</div><div class="v" style="font-size:22px">${val}</div><div class="s">${sub || ''}</div></div>`; const tl = [];
+    const k = d.kpi, pv = d.province; const D2 = { Acteurs: dest('personnes', pv.code), 'Sites actifs': dest('titres', pv.code) || dest('sites'), Cartes: dest('cartes', 'queue'), 'Recettes réglées': dest('taxes') || partage(), 'Alertes ouvertes': dest('alertes') }; const t = (cls, l, val, sub) => `<div class="card kpi ${cls}"${A(D2[l])} style="padding:12px"><div class="l">${l}</div><div class="v" style="font-size:22px">${val}</div><div class="s">${sub || ''}</div></div>`; const tl = [];
     if (k.personnes != null) tl.push(t('b', 'Acteurs', fmt(k.personnes), k.verifiees != null ? `${fmt(k.verifiees)} vérifiés · ${fmt(k.exercice_valide)} avec droit d'exercer valide · ${fmt(k.femmes)} femmes` : 'Agrégé') );
     if (k.sites != null) tl.push(t('v2', 'Sites actifs', fmt(k.sites), `${fmt(k.cooperatives)} coopératives${k.sites_irreguliers ? ' · <b class="bad">' + fmt(k.sites_irreguliers) + ' irréguliers</b>' : ''}${k.titres != null ? ' · ' + fmt(k.titres) + ' titres/ZEA' : ''}`));
     if (k.cartes != null) tl.push(t('j', 'Cartes', fmt(k.cartes), 'biométriques émises'));
     if (k.recettes_reglees != null) tl.push(t('v2', 'Recettes réglées', usd(k.recettes_reglees), k.recettes_attendues != null ? `${k.recettes_attendues ? Math.round(100 * k.recettes_reglees / k.recettes_attendues) : 0} % des ${usd(k.recettes_attendues)} attendus` : 'Montant agrégé'));
     if (k.alertes_ouvertes != null) tl.push(t('r', 'Alertes ouvertes', fmt(k.alertes_ouvertes), `${fmt(k.alertes_hautes)} de priorité haute${k.inspections != null ? ' · ' + fmt(k.inspections) + ' inspections' : ''}`));
     const art = [];
-    if (d.parCategorie) art.push(`<div class="card"><h3>Catégories d'acteurs</h3>${donut(d.parCategorie.map(c => ({ k: { A: 'A — Exportateur/comptoir', B: 'B — Négociant', C: 'C — Exploitant' }[c.categorie], v: c.n, c: { A: '#CE1021', B: '#F7D618', C: '#007FFF' }[c.categorie] })), { size: 130 })}<h3 style="margin-top:10px">Substances</h3>${bars(d.parSubstance.map(x => ({ k: x.k, v: x.n })), { horizontal: true, w: 380 })}</div>`);
-    if (d.enrol && d.enrol.length > 1) art.push(`<div class="card"><h3>Enrôlements par mois</h3>${line(d.enrol.map(e => ({ k: monthLabel(e.m), v: e.n })), { h: 170 })}</div>`);
-    if (d.parMois && d.parMois.length) art.push(`<div class="card"><h3>Recettes par mois</h3>${stacked(d.parMois.map(m => ({ k: monthLabel(m.m), a: m.attendu, b: m.regle })), { h: 170 })}</div>`);
+    if (d.parCategorie) art.push(`<div class="card"${A(dest('personnes', pv.code))}><h3>Catégories d'acteurs</h3>${donut(d.parCategorie.map(c => ({ k: { A: 'A — Exportateur/comptoir', B: 'B — Négociant', C: 'C — Exploitant' }[c.categorie], v: c.n, c: { A: '#CE1021', B: '#F7D618', C: '#007FFF' }[c.categorie] })), { size: 130 })}<h3 style="margin-top:10px">Substances</h3>${bars(d.parSubstance.map(x => ({ k: x.k, v: x.n })), { horizontal: true, w: 380 })}</div>`);
+    if (d.enrol && d.enrol.length > 1) art.push(`<div class="card"${A(dest('personnes', pv.code))}><h3>Enrôlements par mois</h3>${line(d.enrol.map(e => ({ k: monthLabel(e.m), v: e.n })), { h: 170 })}</div>`);
+    if (d.parMois && d.parMois.length) art.push(`<div class="card"${A(dest('taxes'))}><h3>Recettes par mois</h3>${stacked(d.parMois.map(m => ({ k: monthLabel(m.m), a: m.attendu, b: m.regle })), { h: 170 })}</div>`);
     const listes = [];
-    if (d.sites) listes.push(`<div class="card"><h3>Sites principaux ${d.sites[0]?.effectif != null ? '<small class="muted">(par effectif)</small>' : ''}</h3><table class="tbl"><tbody>${d.sites.map(x => `<tr class="click" data-site="${x.id}"><td><b>${esc(x.nom)}</b><br><span class="muted small">${esc(x.substances || '')}</span></td>${x.effectif != null ? `<td class="num">${fmt(x.effectif)}</td>` : ''}<td>${pill(x.statut_legal)}</td><td>${pill(x.statut_securite)}</td></tr>`).join('') || '<tr><td class="muted">Aucun site.</td></tr>'}</tbody></table></div>`);
-    if (d.alertes) listes.push(`<div class="card"><h3>Alertes ouvertes (les plus urgentes)</h3>${d.alertes.map(a => `<div class="small" style="padding:5px 0;border-bottom:1px solid var(--bord)">${pill(a.priorite)} <span class="pill info">${a.code} ${SEUIL[a.code] || ''}</span><br>${esc(a.description)}</div>`).join('') || '<p class="muted">Aucune alerte ouverte.</p>'}</div>`);
+    if (d.sites) listes.push(`<div class="card"><h3>Sites principaux ${d.sites[0]?.effectif != null ? '<small class="muted">(par effectif)</small>' : ''}</h3><table class="tbl"><tbody>${d.sites.map(x => `<tr${can('carte') ? ` class="click" data-site="${x.id}"` : ''}><td><b>${esc(x.nom)}</b><br><span class="muted small">${esc(x.substances || '')}</span></td>${x.effectif != null ? `<td class="num">${fmt(x.effectif)}</td>` : ''}<td>${pill(x.statut_legal)}</td><td>${pill(x.statut_securite)}</td></tr>`).join('') || '<tr><td class="muted">Aucun site.</td></tr>'}</tbody></table></div>`);
+    if (d.alertes) listes.push(`<div class="card"><h3>Alertes ouvertes (les plus urgentes)</h3>${d.alertes.map(a => `<div class="small"${A(dest('alertes', a.code))} style="padding:5px 0;border-bottom:1px solid var(--bord)">${pill(a.priorite)} <span class="pill info">${a.code} ${SEUIL[a.code] || ''}</span><br>${esc(a.description)}</div>`).join('') || '<p class="muted">Aucune alerte ouverte.</p>'}</div>`);
     $('#pdet').innerHTML = `<div class="card" style="border-top:4px solid var(--rouge)"><div class="flex wrap"><h2 style="margin:0">${esc(pv.nom)} <small>chef-lieu : ${esc(pv.chef_lieu)} · ${pv.phase ? 'phase ' + pv.phase : 'hors phase de déploiement'}${d.part_nationale != null ? ' · ' + d.part_nationale + ' % des acteurs du pays' : ''}</small></h2><span class="sp"></span>
       ${can('carte') ? `<button class="btn sm" id="dCarte">Carte SIG</button>` : ''}${can('personnes') ? `<button class="btn sm" id="dReg">Acteurs</button>` : ''}${can('alertes') && d.alertes?.length ? `<button class="btn sm" id="dAl">⚑ Alertes</button>` : ''}<button class="btn sm" id="dX" title="Fermer (Échap)">✕ Fermer</button></div>
       <div class="grid g3 mt" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">${tl.join('')}</div>
