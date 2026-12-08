@@ -2,6 +2,7 @@
 import { api, qs } from '../api.js';
 import { esc, $, fmt, toast } from '../ui.js';
 import { can } from '../app.js';
+import { voir } from '../kit.js';
 
 const frd = s => (s ? new Date(s).toLocaleDateString('fr-FR') : '—');
 const STAT = { constatee: ['Constatée', 'warn'], notifiee: ['Notifiée', 'warn'], decidee: ['Sanction décidée', 'bad'], classee: ['Classée', ''], executee: ['Exécutée', 'ok'], prepare: ['Préparé', 'warn'], certifie: ['Certifié', 'ok'], exporte: ['Exporté', 'ok'], bloque: ['Bloqué', 'bad'] };
@@ -56,9 +57,9 @@ async function sanctions(el) {
 
 async function tracabilite(el) {
   const [r, l] = await Promise.all([api('/tracabilite/risques'), api('/tracabilite/lots-export')]);
-  el.innerHTML = `<div class="card"${r.alertes ? ' style="border-left:5px solid #c0152a"' : ''}><h2>Risques de contamination</h2><p class="small">${r.alertes ? `${r.etiquettes_site_rouge.length} étiquette(s) issue(s) de sites rouges encore dans la chaîne, ${r.lots_bloques.length} lot(s) bloqué(s).` : 'Aucun risque détecté.'} ${r.en_transit} sac(s) en transit.</p>
+  el.innerHTML = `<div class="card"${voir('#c_lots')}${r.alertes ? ' style="border-left:5px solid #c0152a"' : ''}><h2>Risques de contamination</h2><p class="small">${r.alertes ? `${r.etiquettes_site_rouge.length} étiquette(s) issue(s) de sites rouges encore dans la chaîne, ${r.lots_bloques.length} lot(s) bloqué(s).` : 'Aucun risque détecté.'} ${r.en_transit} sac(s) en transit.</p>
     ${r.lots_bloques.length ? `<ul class="small">${r.lots_bloques.map(x => `<li><b>${esc(x.reference)}</b> — ${esc(x.motif || '')}</li>`).join('')}</ul>` : ''}</div>
-    <div class="card mt"><h2>Lots d'exportation</h2><p class="small muted">Chaîne : étiquette de mine → feuille de route du négociant → bordereau du comptoir agréé → certificat CEEC (CIRGL / Kimberley) → droits et permis → exportation.</p>
+    <div class="card mt" id="c_lots" data-cible><h2>Lots d'exportation</h2><p class="small muted">Chaîne : étiquette de mine → feuille de route du négociant → bordereau du comptoir agréé → certificat CEEC (CIRGL / Kimberley) → droits et permis → exportation.</p>
     <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Lot</th><th>Substance</th><th>Poids net</th><th>Statut</th><th>Certificat</th><th></th></tr></thead><tbody>
     ${l.map(x => `<tr><td><b>${esc(x.reference)}</b><br><span class="muted small">${esc(x.etiquette_comptoir)}</span></td><td>${esc(x.substance)}</td><td>${fmt(x.poids_net_kg, 2)} kg</td><td>${pill(x.statut)}</td><td class="small">${esc(x.cert_numero || '—')}</td>
       <td class="flex" style="gap:6px">${x.statut === 'prepare' && can('tracabilite', 3) ? `<button class="btn sm" data-c="${x.id}">Certifier (CEEC)</button>` : ''}${x.statut === 'certifie' && can('tracabilite', 3) ? `<button class="btn sm" data-e="${x.id}">Autoriser la sortie</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Aucun lot d\'exportation.</td></tr>'}</tbody></table></div></div>`;

@@ -24,6 +24,7 @@ const PILL = {
   en_instruction: ['warn', 'En instruction'], planifiee: ['info', 'Planifiée'], en_cours: ['warn', 'En cours'], terminee: ['ok', 'Terminée'],
   recue: ['warn', 'Reçue'], accusee: ['info', 'Accusée'], resolue: ['ok', 'Résolue'], imprime: ['info', 'Imprimé'], expedie: ['info', 'Expédié'], livre: ['ok', 'Livré'], en_preparation: ['warn', 'En préparation'],
   accepte: ['ok', 'Accepté'], doublon_ignore: ['mute', 'Doublon ignoré'],
+  soumis_om: ['info', 'Soumis'], vise: ['info', 'Visé'], signe: ['ok', 'Signé'], transmis: ['ok', 'Transmis'], refuse: ['bad', 'Refusé'],
 };
 export const pill = v => { const p = PILL[v]; return p ? `<span class="pill ${p[0]}">${p[1]}</span>` : `<span class="pill">${esc(v ?? '—')}</span>`; };
 export const CAT = { A: 'Catégorie A — Exportateur / Comptoir', B: 'Catégorie B — Négociant', C: 'Catégorie C — Exploitant artisanal' };

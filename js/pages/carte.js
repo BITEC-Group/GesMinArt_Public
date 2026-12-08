@@ -16,7 +16,7 @@ export async function render(v, arg) {
       <div class="f"><label>Province</label><select id="fProv"><option value="">Toutes</option>${ctx.meta.provinces.map(p => `<option value="${p.code}">${esc(p.nom)}</option>`).join('')}</select></div>
       <div class="f"><label>Colorer les sites par</label><select id="fMode"><option value="legal">Statut légal</option><option value="securite">Sécurité</option><option value="substance">Substance</option></select></div>
       <div class="f"><label>Substance</label><select id="fSub"><option value="">Toutes</option>${subs.map(s => `<option>${s}</option>`).join('')}</select></div>
-      <label class="chk"><input type="checkbox" id="lSites" checked> Sites / chantiers</label><label class="chk"><input type="checkbox" id="lTitres" checked> Titres miniers & ZEA</label><label class="chk"><input type="checkbox" id="lTerr"> Territoires</label>
+      <label class="chk"><input type="checkbox" id="lSites" checked> Sites / chantiers</label><label class="chk"><input type="checkbox" id="lTitres" checked> Titres miniers & ZEA</label><label class="chk"><input type="checkbox" id="lTerr"> Territoires</label><label class="chk"><input type="checkbox" id="lOps"> Opérations : points de contrôle, incidents, missions, alertes</label><div id="couches"></div>
       <div class="row mt"><button class="btn sm" id="bGps">◎ Ma position</button><button class="btn sm" id="bCheck">Contrôler un point</button></div>
       <div class="muted small mt" id="count"></div></div>
     <div class="card" id="panel"><h2>Détail</h2><p class="muted">Cliquez un site ou un titre sur la carte. Avec « Contrôler un point », cliquez n'importe où pour connaître la province, le territoire, les titres et les sites voisins (calcul local, utilisable hors réseau sur le POS).</p></div></div></div>`;
@@ -54,6 +54,16 @@ export async function render(v, arg) {
   $('#bGps').onclick = async () => { try { const g = await hw.gps(); const ll = L.latLng(g.lat, g.lon); map.setView(ll, 13); checkPoint(ll); toast(`Position trouvée (±${Math.round(g.precision)} m)`, 'ok'); } catch (e) { toast('GPS : ' + e.message, 'bad'); } };
   $('#lSites').onchange = e => e.target.checked ? sLayer.addTo(map) : map.removeLayer(sLayer); $('#lTitres').onchange = e => e.target.checked ? tLayer.addTo(map) : map.removeLayer(tLayer);
   $('#lTerr').onchange = e => { if (e.target.checked) { terrLayer ??= L.geoJSON(terr, { style: { color: '#5b6b86', weight: .8, fill: false }, interactive: false }); terrLayer.addTo(map); } else if (terrLayer) map.removeLayer(terrLayer); };
+  const ops = L.layerGroup(); let tOps = null;
+  async function chargerOps() {
+    const o = await api('/geo/operations'); ops.clearLayers(); const rond = (x, couleur, rayon, html) => x.lat != null && L.circleMarker([x.lat, x.lon], { radius: rayon, color: '#fff', weight: 1.5, fillColor: couleur, fillOpacity: .95 }).bindTooltip(html).addTo(ops);
+    o.missions.forEach(x => rond(x, '#7a4fd6', 7, `<b>Mission ${esc(x.reference)}</b><br>${esc(x.objet)}<br>${esc(x.site)}`));
+    o.alertes.forEach(x => rond(x, '#e8890c', 6, `<b>Alerte ${esc(x.reference)}</b><br>${esc(x.site)}`));
+    o.points.forEach(x => L.marker([x.lat, x.lon], { icon: L.divIcon({ className: '', html: `<div style="width:15px;height:15px;transform:rotate(45deg);border:2px solid #fff;box-shadow:0 0 3px #0008;background:${Number(x.blocages) ? '#CE1021' : x.sortie ? '#0b1e3f' : '#16a3b8'}"></div>`, iconSize: [15, 15] }) }).bindTooltip(`<b>${esc(x.nom)}</b><br>${esc(x.type.replace(/_/g, ' '))}${x.sortie ? ' · sortie' : ''}<br>${x.blocages} blocage(s) en cours<br><i>${esc(x.source || '')}</i>`).addTo(ops));
+    o.incidents.forEach(x => rond(x, '#CE1021', 9, `<b>Incident ${esc(x.reference)}</b><br>${esc(x.type.replace(/_/g, ' '))} (${esc(x.gravite)})`));
+  }
+  $('#lOps').onchange = async e => { clearInterval(tOps); if (!e.target.checked) return map.removeLayer(ops); try { await chargerOps(); ops.addTo(map); tOps = setInterval(() => { if (!document.body.contains($('#map'))) return clearInterval(tOps); chargerOps().catch(() => {}); }, 30000); } catch (x) { toast(x.message, 'bad'); } };
+  api('/referentiels/couches').then(l => { const z = $('#couches'); if (!z) return; z.innerHTML = l.map(c => `<label class="chk"><input type="checkbox" data-c="${c.id}"> ${esc(c.nom)} <span class="muted small">(${esc(c.source)})</span></label>`).join(''); const cache = new Map(); z.onchange = async e => { const id = e.target.dataset.c; if (!id) return; if (!cache.has(id)) { const c = await api('/referentiels/couches/' + id); cache.set(id, L.geoJSON(c.geojson, { style: { color: '#7a4fd6', weight: 2.5, fillOpacity: .15 } })); } e.target.checked ? cache.get(id).addTo(map) : map.removeLayer(cache.get(id)); }; }).catch(() => {});
   ['fProv', 'fMode', 'fSub'].forEach(i => $('#' + i).onchange = load);
   if (arg && /^CD-[A-Z]{2}$/.test(arg)) { $('#fProv').value = arg; await load(); } else if (arg && /^\d+$/.test(arg)) { await load(); const s = sites.find(x => x.id == arg); if (s) { map.setView([s.lat, s.lon], 14); sitePanel(s.id); } } else await load();
 }
